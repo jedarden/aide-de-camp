@@ -1,30 +1,36 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # query-argo-workflows-by-date.sh
-# Query Argo Workflows filtered by workflow template and creation date
-# Usage: ./query-argo-workflows-by-date.sh <template-name> <days-ago>
+# Query Argo Workflows filtered by workflow-name prefix and creation date.
+#
+# CI runs on the ardenone-cluster Argo Workflows `ci` lane (iad-ci is retired).
+# Lane Workflows are created by the ci-generic Sensor over shared templates
+# (`container-build`, `rust-verify`, ...) and carry no
+# `workflows.argoproj.io/workflow-template` label, so filter by name prefix
+# (e.g. `cb-pbx-web-`, `cb-declarative-config-`). Read-only proxy; no kubeconfig.
+#
+# Usage: ./query-argo-workflows-by-date.sh <name-prefix> <days-ago>
 
 set -euo pipefail
 
-TEMPLATE_NAME="${1:-pbx-web-build}"
+NAME_PREFIX="${1:-cb-pbx-web-}"
 DAYS_AGO="${2:-30}"
-KUBECONFIG="${KUBECONFIG:-/home/coding/.kube/iad-ci.kubeconfig}"
-NAMESPACE="${NAMESPACE:-argo-workflows}"
+KUBECTL_SERVER="${KUBECTL_SERVER:-http://traefik-ardenone-cluster:8001}"
+NAMESPACE="${NAMESPACE:-ci}"
 
 # Calculate date threshold
-SINCE_DATE=$(date -u -d "${DAYS_AGO} days ago" +"%Y-%m-%dT%H:%M:%SZ")
+SINCE_DATE=$(date -u -d "${DAYS_AGO} days ago" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -v-"${DAYS_AGO}"d +"%Y-%m-%dT%H:%M:%SZ")
 
-echo "Querying workflows for template: ${TEMPLATE_NAME}"
+echo "Querying workflows with name prefix: ${NAME_PREFIX}"
 echo "Date range: ${SINCE_DATE} to present"
-echo "Namespace: ${NAMESPACE}"
+echo "Server/namespace: ${KUBECTL_SERVER} / ${NAMESPACE}"
 echo "---"
 
 # Execute query
-kubectl --kubeconfig="${KUBECONFIG}" \
+kubectl --server="${KUBECTL_SERVER}" \
   get workflows -n "${NAMESPACE}" \
-  -l "workflows.argoproj.io/workflow-template=${TEMPLATE_NAME}" \
   -o json | \
-jq --arg since "$SINCE_DATE" \
-  '.items | map(select((.metadata.creationTimestamp // "") >= $since)) |
+jq --arg since "$SINCE_DATE" --arg prefix "$NAME_PREFIX" \
+  '.items | map(select((.metadata.name | startswith($prefix)) and ((.metadata.creationTimestamp // "") >= $since))) |
    {count: (. | length), workflows: [.[] | {name: .metadata.name, created: .metadata.creationTimestamp, phase: .status.phase}]}'
 
 echo "---"

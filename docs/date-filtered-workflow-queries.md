@@ -2,23 +2,34 @@
 
 This document provides comprehensive, reproducible documentation for querying Argo Workflows by date range using kubectl and jq post-processing.
 
+> **2026-12-07: CI moved to the ardenone-cluster Argo Workflows `ci` lane.** iad-ci is
+> retired (unschedulable since 2026-11-30, hard stop 2026-12-08 17:00 CT); its kubeconfig,
+> `argo-workflows` namespace and `argo-ci.ardenone.com` UI are gone. Query the lane through
+> the credential-free read-only proxy: `kubectl --server=http://traefik-ardenone-cluster:8001 -n ci get workflows`.
+> Lane Workflows are created by the ci-generic Sensor over shared templates and carry **no**
+> `workflows.argoproj.io/workflow-template` label, so filter by name prefix (`cb-pbx-web-`,
+> `cb-declarative-config-`, ...). Maintained scripts: `scripts/query_pbx_web_workflows_30days.sh`,
+> `scripts/query-argo-workflows-by-date.sh <name-prefix> <days>`. The `iad-ci` commands below
+> are the original 2026-08 validation record, kept for history.
+
 ## Quick Start (30-Day Query)
 
 ```bash
-# Get workflows from a specific template in the last 30 days
-# Replace <template-name> with actual template (e.g., pbx-web-build, needle-ci)
-kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig \
-  get workflows -n argo-workflows \
-  -l workflows.argoproj.io/workflow-template=<template-name> \
+# Get lane workflows with a given name prefix in the last 30 days
+# Replace <name-prefix> (e.g., cb-pbx-web-, cb-declarative-config-)
+kubectl --server=http://traefik-ardenone-cluster:8001 \
+  get workflows -n ci \
   -o json | jq \
+  --arg prefix "<name-prefix>" \
   --arg cutoff "$(date -u -d '30 days ago' +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -v-30d +"%Y-%m-%dT%H:%M:%SZ")" \
-  '{
+  '[.items[] | select(.metadata.name | startswith($prefix))] as $wf |
+  {
     cutoff_date: $cutoff,
     query_time: now | todate,
-    total_workflows: (.items | length),
-    filtered_workflows: ([.items[] | select(.metadata.creationTimestamp >= $cutoff)] | length),
-    workflows_removed: ([.items[] | select(.metadata.creationTimestamp < $cutoff)] | length),
-    items: [.items[] | select(.metadata.creationTimestamp >= $cutoff)]
+    total_workflows: ($wf | length),
+    filtered_workflows: ([$wf[] | select(.metadata.creationTimestamp >= $cutoff)] | length),
+    workflows_removed: ([$wf[] | select(.metadata.creationTimestamp < $cutoff)] | length),
+    items: [$wf[] | select(.metadata.creationTimestamp >= $cutoff)]
   }'
 ```
 
@@ -40,10 +51,11 @@ kubectl --kubeconfig=/home/coding/.kube/iad-ci.kubeconfig \
 
 ### Kubernetes Access
 
-- **Cluster:** `iad-ci` (Rackspace Spot, us-east-iad-1)
-- **Kubeconfig:** `/home/coding/.kube/iad-ci.kubeconfig`
-- **Namespace:** `argo-workflows`
-- **Permissions:** ServiceAccount `argocd-manager` with cluster-admin access
+- **Cluster:** `ardenone-cluster` (CI lane pinned to `dell-micro-bravo`)
+- **Access:** `kubectl --server=http://traefik-ardenone-cluster:8001` (credential-free, read-only; no kubeconfig)
+- **Namespace:** `ci`
+- **Permissions:** read-only proxy (cannot submit or delete workflows)
+- *(Historical: `iad-ci`, `~/.kube/iad-ci.kubeconfig`, namespace `argo-workflows` — retired 2026-12-08.)*
 
 ### Verification
 

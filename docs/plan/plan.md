@@ -1012,7 +1012,11 @@ One exception: the kill-switch fallbacks (`adc freeze`'s `data/FREEZE` sentinel,
 
 **Status: NOT BUILT** ❌
 
-New Argo WorkflowTemplate `aide-de-camp-build` on iad-ci:
+Image build on the ardenone-cluster Argo Workflows `ci` lane (iad-ci is retired; nothing
+should depend on it). No per-repo WorkflowTemplate: add the repo to the shared
+`container-build` route in `declarative-config/k8s/ardenone-cluster/argo-events/ci-generic-sensor.yml`
+and register a Forgejo push hook to `https://webhooks-ardenone-cluster.ardenone.com/ci-push`
+(procedure: `declarative-config/docs/spot-exit/ci-skeleton.md`, "Porting a repo"):
 - Docker build → `ronaldraygun/aide-de-camp`
 - Update image tag in `jedarden/declarative-config` (k8s/ardenone-cluster/aide-de-camp/)
 - ArgoCD syncs automatically
