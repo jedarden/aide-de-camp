@@ -400,14 +400,17 @@ class FetchStrand:
 
     async def _fetch_kubectl_workflows(self, context: FetchContext) -> dict:
         """Fetch Argo Workflow status from CI cluster."""
-        proxy = KUBECTL_PROXIES.get("iad-ci", context.proxy)
+        proxy = KUBECTL_PROXIES["ardenone-cluster"]
         project_slug = context.project_slug
+        repo_label = f"jedarden-{project_slug}" if project_slug else None
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.get(
-                    f"{proxy}/api/v1/namespaces/argo-workflows/workflows",
-                    params={"labelSelector": f"project={project_slug}"} if project_slug else None
+                    f"{proxy}/apis/argoproj.io/v1alpha1/namespaces/ci/workflows",
+                    params={
+                        "labelSelector": f"ci.ardenone.com/repo={repo_label}"
+                    } if repo_label else None,
                 )
                 resp.raise_for_status()
                 workflows_data = resp.json()
@@ -426,6 +429,7 @@ class FetchStrand:
 
                 return {
                     "project": project_slug,
+                    "repo_label": repo_label,
                     "workflows": workflows[:10],
                     "count": len(workflows),
                 }

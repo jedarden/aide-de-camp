@@ -213,7 +213,6 @@ async def test_open_beads_reports_invalid_output(monkeypatch, tmp_path):
 
 
 async def test_ci_status_succeeds_only_for_latest_green_workflow(monkeypatch):
-    monkeypatch.setattr(steps.Path, "exists", lambda _self: True)
     workflow = {"metadata": {"name": "build-2", "creationTimestamp": "2026-10-17T12:00:00Z"},
                 "status": {"phase": "Succeeded"}}
     command = Mock(return_value=Mock(returncode=0, stdout=json.dumps({"items": [workflow]}), stderr=""))
@@ -224,12 +223,11 @@ async def test_ci_status_succeeds_only_for_latest_green_workflow(monkeypatch):
     assert result["status"] == "success"
     assert result["phase"] == "Succeeded"
     assert result["workflow_name"] == "build-2"
-    assert "project=example" in command.call_args.args[0]
+    assert "ci.ardenone.com/repo=jedarden-example" in command.call_args.args[0]
 
 
 @pytest.mark.parametrize("phase", ["Failed", "Running", "Pending", "Error", "Unknown"])
 async def test_ci_status_blocks_non_green_phase(monkeypatch, phase):
-    monkeypatch.setattr(steps.Path, "exists", lambda _self: True)
     workflow = {"metadata": {"name": "build-2"}, "status": {"phase": phase}}
     monkeypatch.setattr(steps.subprocess, "run", Mock(return_value=Mock(
         returncode=0, stdout=json.dumps({"items": [workflow]}), stderr="")))
@@ -237,12 +235,10 @@ async def test_ci_status_blocks_non_green_phase(monkeypatch, phase):
         await steps.execute_ci_status_step(**kwargs({"cluster": "c1"}))
 
 
-@pytest.mark.parametrize("kubeconfig_exists,items", [(False, []), (True, [])])
-async def test_ci_status_blocks_missing_evidence(monkeypatch, kubeconfig_exists, items):
-    monkeypatch.setattr(steps.Path, "exists", lambda _self: kubeconfig_exists)
+async def test_ci_status_blocks_missing_lane_evidence(monkeypatch):
     monkeypatch.setattr(steps.subprocess, "run", Mock(return_value=Mock(
-        returncode=0, stdout=json.dumps({"items": items}), stderr="")))
-    with pytest.raises(RuntimeError, match="CI|workflow|kubeconfig"):
+        returncode=0, stdout=json.dumps({"items": []}), stderr="")))
+    with pytest.raises(RuntimeError, match="CI|workflow|lane"):
         await steps.execute_ci_status_step(**kwargs({"cluster": "c1"}))
 
 
@@ -353,7 +349,7 @@ async def test_ci_workflow_output_parameters_reach_image_tag(monkeypatch, tmp_pa
     kubeconfig = tmp_path / "kubeconfig"
     kubeconfig.write_text("test")
     config = {
-        "cluster": "c1", "namespace": "prod", "kubectl_config": str(kubeconfig),
+        "cluster": "c1", "namespace": "prod", "kubectl_server": "http://proxy",
         "workflows": {"deploy": {"steps": ["ci_status", "image_tag"]}},
     }
     workflow = {"metadata": {"name": "build-2"}, "status": {

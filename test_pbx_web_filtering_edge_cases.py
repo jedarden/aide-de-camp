@@ -17,16 +17,15 @@ from typing import Dict, Any, List
 
 
 def run_kubectl_get_workflows(
-    kubeconfig: str,
-    namespace: str = "argo-workflows",
-    template: str = "pbx-web-build"
+    kubectl_server: str = "http://traefik-ardenone-cluster:8001",
+    namespace: str = "ci",
+    name_prefix: str = "cb-pbx-web-"
 ) -> List[Dict[str, Any]]:
     """Get workflows using kubectl with no date filtering."""
     cmd = [
         "kubectl",
-        f"--kubeconfig={kubeconfig}",
+        f"--server={kubectl_server}",
         "get", "workflows", "-n", namespace,
-        "-l", f"workflows.argoproj.io/workflow-template={template}",
         "-o", "json"
     ]
 
@@ -36,7 +35,10 @@ def run_kubectl_get_workflows(
         return []
 
     data = json.loads(result.stdout)
-    return data.get("items", [])
+    return [
+        workflow for workflow in data.get("items", [])
+        if workflow.get("metadata", {}).get("name", "").startswith(name_prefix)
+    ]
 
 
 def filter_by_date_jq_style(
@@ -83,8 +85,7 @@ def test_edge_case_1_empty_result():
     print(f"Time window: {since} to {until}")
 
     # Get all workflows
-    kubeconfig = "/home/coding/.kube/iad-ci.kubeconfig"
-    workflows = run_kubectl_get_workflows(kubeconfig)
+    workflows = run_kubectl_get_workflows()
 
     print(f"Total pbx-web-build workflows in cluster: {len(workflows)}")
 
@@ -115,8 +116,7 @@ def test_edge_case_2_cutoff_boundaries():
     print("TEST CASE 2: Workflows exactly at 30-day cutoff boundaries")
     print("="*70)
 
-    kubeconfig = "/home/coding/.kube/iad-ci.kubeconfig"
-    workflows = run_kubectl_get_workflows(kubeconfig)
+    workflows = run_kubectl_get_workflows()
 
     now = datetime.now(timezone.utc)
     cutoff_date = (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -168,8 +168,7 @@ def test_edge_case_3_timezone_handling():
     print("TEST CASE 3: Timezone handling")
     print("="*70)
 
-    kubeconfig = "/home/coding/.kube/iad-ci.kubeconfig"
-    workflows = run_kubectl_get_workflows(kubeconfig)
+    workflows = run_kubectl_get_workflows()
 
     print("Analyzing timezone formats in workflow timestamps...")
 
@@ -221,8 +220,7 @@ def test_edge_case_4_old_vs_recent():
     print("TEST CASE 4: Very old vs very recent workflows")
     print("="*70)
 
-    kubeconfig = "/home/coding/.kube/iad-ci.kubeconfig"
-    workflows = run_kubectl_get_workflows(kubeconfig)
+    workflows = run_kubectl_get_workflows()
 
     if not workflows:
         print("No workflows found - skipping test")
@@ -277,8 +275,7 @@ def test_filter_accuracy():
     print("TEST CASE 5: Filtering accuracy verification")
     print("="*70)
 
-    kubeconfig = "/home/coding/.kube/iad-ci.kubeconfig"
-    workflows = run_kubectl_get_workflows(kubeconfig)
+    workflows = run_kubectl_get_workflows()
 
     now = datetime.now(timezone.utc)
 

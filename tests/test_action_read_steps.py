@@ -6,7 +6,6 @@ to verify correct behavior without requiring live clusters.
 """
 
 import json
-from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -30,31 +29,23 @@ clusters:
     return str(config_file)
 
 
-@pytest.fixture
-def mock_kubectl_config(tmp_path):
-    """Create a mock kubeconfig file."""
-    kubeconfig = tmp_path / "config"
-    kubeconfig.write_text("mock kubeconfig content")
-    return str(kubeconfig)
-
-
 class TestCIStatusStep:
     """Test CIStatusStep workflow status queries."""
 
     def test_init_with_defaults(self):
         """Step initializes with default parameters."""
         step = CIStatusStep()
-        assert step.kubectl_config == "/home/coding/.kube/iad-ci.kubeconfig"
+        assert step.kubectl_server == "http://traefik-ardenone-cluster:8001"
         assert step.timeout == 15
-        assert step.cluster == "iad-ci"
+        assert step.cluster == "ardenone-cluster"
 
     def test_init_with_custom_params(self):
         """Step initializes with custom parameters."""
         step = CIStatusStep(
-            kubectl_config="/custom/path/kubeconfig",
+            kubectl_server="http://test-proxy:8001",
             timeout=30,
         )
-        assert step.kubectl_config == "/custom/path/kubeconfig"
+        assert step.kubectl_server == "http://test-proxy:8001"
         assert step.timeout == 30
 
     @patch("subprocess.run")
@@ -90,6 +81,15 @@ class TestCIStatusStep:
         assert result.data["phase"] == "Succeeded"
         assert result.data["workflow_name"] == "test-workflow-abc123"
         assert result.data["project_slug"] == "test-project"
+        assert mock_run.call_args.args[0][:5] == [
+            "kubectl",
+            "--server=http://traefik-ardenone-cluster:8001",
+            "get",
+            "workflows",
+            "-n",
+        ]
+        assert "ci" in mock_run.call_args.args[0]
+        assert "ci.ardenone.com/repo=jedarden-test-project" in mock_run.call_args.args[0]
 
     @patch("subprocess.run")
     @pytest.mark.asyncio
@@ -106,7 +106,8 @@ class TestCIStatusStep:
 
         assert result.success is True
         assert result.data["status"] == "no_workflows"
-        assert "No CI workflows found" in result.data["reason"]
+        assert result.data["reason"] == "No CI lane runs yet for repo jedarden-test-project"
+        assert result.data["cluster"] == "ardenone-cluster"
 
     @patch("subprocess.run")
     @pytest.mark.asyncio
@@ -154,18 +155,22 @@ class TestCIStatusStep:
         assert result.success is False
         assert "Failed to parse" in result.error
 
-    @patch("pathlib.Path.exists")
+    @patch("subprocess.run")
     @pytest.mark.asyncio
-    async def test_execute_missing_kubeconfig(self, mock_exists):
-        """Missing kubeconfig returns skipped result."""
-        mock_exists.return_value = False
+    async def test_execute_does_not_require_a_kubeconfig(self, mock_run):
+        """The read-only proxy works without a local kubeconfig."""
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout=json.dumps({"items": []}),
+            stderr="",
+        )
 
         step = CIStatusStep()
         result = await step.execute(project_slug="test-project")
 
-        assert result.success is False
-        assert result.data["status"] == "skipped"
-        assert "not accessible" in result.data["reason"]
+        assert result.success is True
+        assert result.data["status"] == "no_workflows"
+        mock_run.assert_called_once()
 
     @patch("subprocess.run")
     @pytest.mark.asyncio

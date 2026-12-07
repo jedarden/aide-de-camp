@@ -29,26 +29,27 @@ class StepResult:
 
 class CIStatusStep:
     """
-    Query Argo Workflows API for latest workflow with project label.
+    Query the ardenone-cluster CI lane for the latest repo workflow.
 
     Returns workflow status, name, and timestamp. Handles timeout and error cases.
     """
 
-    def __init__(
-        self,
-        kubectl_config: str = "/home/coding/.kube/iad-ci.kubeconfig",
-        timeout: int = 15,
-    ):
+    DEFAULT_KUBECTL_SERVER = "http://traefik-ardenone-cluster:8001"
+    NAMESPACE = "ci"
+    CLUSTER = "ardenone-cluster"
+    REPO_LABEL = "ci.ardenone.com/repo"
+
+    def __init__(self, kubectl_server: str = DEFAULT_KUBECTL_SERVER, timeout: int = 15):
         """
         Initialize CI status step.
 
         Args:
-            kubectl_config: Path to kubectl config for CI cluster
+            kubectl_server: Read-only kubectl proxy for the CI cluster
             timeout: Query timeout in seconds
         """
-        self.kubectl_config = kubectl_config
+        self.kubectl_server = kubectl_server
         self.timeout = timeout
-        self.cluster = "iad-ci"
+        self.cluster = self.CLUSTER
 
     async def execute(
         self,
@@ -59,35 +60,25 @@ class CIStatusStep:
         Execute CI status query for project.
 
         Args:
-            project_slug: Project label to filter workflows
+            project_slug: Repository slug used to build the lane repo label
 
         Returns:
             StepResult with workflow status information
         """
         logger.info(f"Executing ci_status step for project '{project_slug}'")
-
-        if not Path(self.kubectl_config).exists():
-            return StepResult(
-                success=False,
-                data={
-                    "status": "skipped",
-                    "reason": "CI cluster not accessible",
-                    "cluster": self.cluster,
-                },
-                error=f"Kubeconfig not found at {self.kubectl_config}",
-            )
+        repo_label = f"jedarden-{project_slug}" if project_slug else None
 
         try:
             # Build kubectl command to query workflows
             cmd = [
                 "kubectl",
-                "--kubeconfig", self.kubectl_config,
-                "get", "workflows", "-n", "argo-workflows",
+                f"--server={self.kubectl_server}",
+                "get", "workflows", "-n", self.NAMESPACE,
             ]
 
-            # Add project label filter if provided
-            if project_slug:
-                cmd.extend(["-l", f"project={project_slug}"])
+            # Lane workflows are labelled by Forgejo repository, not project.
+            if repo_label:
+                cmd.extend(["-l", f"{self.REPO_LABEL}={repo_label}"])
 
             cmd.extend([
                 "--sort-by=.metadata.creationTimestamp",
@@ -105,7 +96,7 @@ class CIStatusStep:
             if result.returncode != 0:
                 return StepResult(
                     success=False,
-                    data={"cluster": self.cluster},
+                    data={"cluster": self.cluster, "repo_label": repo_label},
                     error=f"kubectl get workflows failed: {result.stderr}",
                 )
 
@@ -123,9 +114,13 @@ class CIStatusStep:
                     success=True,
                     data={
                         "status": "no_workflows",
-                        "reason": "No CI workflows found",
+                        "reason": (
+                            f"No CI lane runs yet for repo {repo_label}"
+                            if repo_label else "No CI lane runs yet"
+                        ),
                         "cluster": self.cluster,
                         "project_slug": project_slug,
+                        "repo_label": repo_label,
                     },
                 )
 
@@ -181,19 +176,19 @@ class CIStatusStep:
         except subprocess.TimeoutExpired:
             return StepResult(
                 success=False,
-                data={"cluster": self.cluster},
+                data={"cluster": self.cluster, "repo_label": repo_label},
                 error="CI status check timed out",
             )
         except json.JSONDecodeError as e:
             return StepResult(
                 success=False,
-                data={"cluster": self.cluster},
+                data={"cluster": self.cluster, "repo_label": repo_label},
                 error=f"Failed to parse workflow data: {e}",
             )
         except Exception as e:
             return StepResult(
                 success=False,
-                data={"cluster": self.cluster},
+                data={"cluster": self.cluster, "repo_label": repo_label},
                 error=f"Failed to check CI status: {e}",
             )
 

@@ -2,8 +2,8 @@
 """
 Query workflow latency directly from Argo cluster for pbx-web and whisper-stt
 
-This script queries the iad-ci cluster for workflow runs matching specific
-templates and extracts latency metrics over a 30-day window.
+This script queries the ardenone-cluster CI lane for workflow runs matching
+name prefixes and extracts latency metrics over a 30-day window.
 """
 
 import json
@@ -183,19 +183,19 @@ class LatencyAnalyzer:
         ]
 
 
-def query_workflows_from_cluster(template_name: str, start_date: str, end_date: str,
+def query_workflows_from_cluster(name_prefix: str, start_date: str, end_date: str,
                                   service_name: str) -> LatencyAnalyzer:
-    """Query workflows from iad-ci cluster for specific workflow template."""
+    """Query lane workflows for a repository-specific name prefix."""
     print(f"\n  Querying {service_name} workflows from cluster")
-    print(f"  Workflow template: {template_name}")
+    print(f"  Workflow name prefix: {name_prefix}")
 
     analyzer = LatencyAnalyzer(start_date, end_date, service_name)
 
     try:
         # Query kubectl for workflows
         cmd = [
-            "kubectl", "--kubeconfig=/home/coding/.kube/iad-ci.kubeconfig",
-            "get", "workflows", "-n", "argo-workflows",
+            "kubectl", "--server=http://traefik-ardenone-cluster:8001",
+            "get", "workflows", "-n", "ci",
             "-o", "json"
         ]
 
@@ -206,22 +206,14 @@ def query_workflows_from_cluster(template_name: str, start_date: str, end_date: 
         print(f"  Total workflows in cluster: {len(workflows)}")
 
         for workflow in workflows:
-            # Extract workflow template reference
-            workflow_ref = None
-            spec = workflow.get('spec', {})
-            if 'workflowTemplateRef' in spec:
-                workflow_ref = spec['workflowTemplateRef'].get('name')
-
-            # Filter by workflow template
-            if workflow_ref != template_name:
+            workflow_name = workflow.get('metadata', {}).get('name', 'unknown')
+            if not workflow_name.startswith(name_prefix):
                 continue
 
             # Extract timestamps
             status = workflow.get('status', {})
             started = status.get('startedAt')
             finished = status.get('finishedAt')
-            workflow_name = workflow.get('metadata', {}).get('name', 'unknown')
-
             if started and finished:
                 analyzer.add_duration(started, finished, workflow_name)
 
@@ -231,7 +223,7 @@ def query_workflows_from_cluster(template_name: str, start_date: str, end_date: 
     except subprocess.CalledProcessError as e:
         print(f"  ERROR querying cluster: {e}")
         analyzer.errors.append({
-            'cluster': 'iad-ci',
+            'cluster': 'ardenone-cluster',
             'error': str(e)
         })
     except Exception as e:
@@ -269,7 +261,7 @@ def main():
             "end_date": end_date,
             "services": ["pbx-web", "whisper-stt"],
             "metrics": ["p50", "p75", "p90", "p95", "p99", "mean", "median", "stddev"],
-            "data_source": "argo-cluster-iad-ci"
+            "data_source": "ardenone-cluster-ci-lane"
         },
         "services": {}
     }
@@ -282,7 +274,7 @@ def main():
     print("="*70)
 
     pbx_analyzer = query_workflows_from_cluster(
-        "pbx-web-build",
+        "cb-pbx-web-",
         start_date,
         end_date,
         "pbx-web"
@@ -337,7 +329,7 @@ def main():
     print("="*70)
 
     whisper_analyzer = query_workflows_from_cluster(
-        "whisper-stt-build",
+        "cb-whisper-stt-",
         start_date,
         end_date,
         "whisper-stt"

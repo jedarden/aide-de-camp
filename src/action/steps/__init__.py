@@ -420,11 +420,13 @@ async def execute_ci_status_step(
 
     if not isinstance(project_slug, str) or not project_slug.strip():
         raise ValueError("ci_status requires a project slug")
-    kubectl_config = project_cfg.get("kubectl_config", "/home/coding/.kube/iad-ci.kubeconfig")
-    if not isinstance(kubectl_config, str) or not kubectl_config.strip():
-        raise ValueError("kubectl_config must be a non-empty path")
+    kubectl_server = project_cfg.get(
+        "kubectl_server", CIStatusStep.DEFAULT_KUBECTL_SERVER
+    )
+    if not isinstance(kubectl_server, str) or not kubectl_server.strip():
+        raise ValueError("kubectl_server must be a non-empty URL")
     timeout = _positive_int(project_cfg.get("ci_timeout", 15), "ci_timeout")
-    result = await CIStatusStep(kubectl_config=kubectl_config, timeout=timeout).execute(project_slug)
+    result = await CIStatusStep(kubectl_server=kubectl_server, timeout=timeout).execute(project_slug)
     if not result.success or result.data.get("status") != "success":
         raise RuntimeError(result.error or f"CI is not green: {result.data.get('status', 'unknown')}")
     return result.data

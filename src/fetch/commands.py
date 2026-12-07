@@ -372,7 +372,7 @@ FETCH_COMMAND_MATRIX: dict[IntentType, list[FetchCommandSpec]] = {
         ),
         FetchCommandSpec(
             source=FetchSource.CI_STATUS,
-            command_template="kubectl --server={proxy} get workflows -n argo-workflows -l project={project_slug} -o json",
+            command_template="kubectl --server={proxy} get workflows -n ci -l ci.ardenone.com/repo=jedarden-{project_slug} -o json",
             timeout_seconds=5,
             required=False,
             cacheable=True,

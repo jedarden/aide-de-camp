@@ -253,7 +253,10 @@ class TestKubectlWorkflows:
         assert data["workflows"][0]["name"] == "wf-11"
         assert data["workflows"][0]["phase"] == "Succeeded"
         # Project label selector was passed.
-        assert client.requests[0][1] == {"labelSelector": "project=my-proj"}
+        assert client.requests[0][0] == "http://traefik-ardenone-cluster:8001/apis/argoproj.io/v1alpha1/namespaces/ci/workflows"
+        assert client.requests[0][1] == {
+            "labelSelector": "ci.ardenone.com/repo=jedarden-my-proj"
+        }
 
     @pytest.mark.asyncio
     async def test_empty_items_returns_zero_count(self, mock_httpx):

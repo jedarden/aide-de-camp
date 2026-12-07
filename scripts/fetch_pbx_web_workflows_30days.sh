@@ -11,10 +11,11 @@
 set -euo pipefail
 
 # Configuration
-NAMESPACE="argo-workflows"
-LABEL_FILTER="workflows.argoproj.io/workflow-template=pbx-web-build"
+NAMESPACE="${NAMESPACE:-ci}"
+LABEL_FILTER="ci.ardenone.com/repo=jedarden-pbx-web"
+NAME_PREFIX="${NAME_PREFIX:-cb-pbx-web-}"
 OUTPUT_FILE="/home/coding/scratch/pbx-web-filtered-test.json"
-KUBECONFIG="/home/coding/.kube/iad-ci.kubeconfig"
+KUBECTL_SERVER="${KUBECTL_SERVER:-http://traefik-ardenone-cluster:8001}"
 
 # Calculate 30-day window
 SINCE_DATE=$(date -d "30 days ago" -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -41,15 +42,7 @@ if ! command -v jq &> /dev/null; then
     exit 1
 fi
 
-# Check if kubeconfig exists
-if [[ ! -f "$KUBECONFIG" ]]; then
-    handle_edge_case "Kubeconfig Missing" \
-        "File not found: $KUBECONFIG. Trying read-only proxy instead."
-    KUBECONFIG=""
-    KUBECTL_OPTS="--server=http://traefik-iad-ci:8001"
-else
-    KUBECTL_OPTS="--kubeconfig=$KUBECONFIG"
-fi
+KUBECTL_OPTS="--server=$KUBECTL_SERVER"
 
 # Check kubectl connectivity
 echo "Testing kubectl connectivity..."
@@ -67,7 +60,7 @@ echo ""
 kubectl $KUBECTL_OPTS get workflows -n "$NAMESPACE" \
   -l "$LABEL_FILTER" \
   -o json | \
-jq --arg since "$SINCE_DATE" --arg until "$UNTIL_DATE" \
+jq --arg since "$SINCE_DATE" --arg until "$UNTIL_DATE" --arg prefix "$NAME_PREFIX" \
   '{
     query_metadata: {
       namespace: "'"$NAMESPACE"'",
@@ -81,6 +74,7 @@ jq --arg since "$SINCE_DATE" --arg until "$UNTIL_DATE" \
     total_workflows: (.items | length),
     filtered_workflows: (
       .items | map(select(
+        (.metadata.name | startswith($prefix)) and
         (.metadata.creationTimestamp // "") >= $since and
         (.metadata.creationTimestamp // "") < $until
       )))

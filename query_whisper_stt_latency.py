@@ -85,9 +85,9 @@ class WhisperSTTLatencyQuery:
         self.data_source = "file" if input_file else "cluster"
 
         # Argo Workflows configuration
-        self.kubeconfig = "/home/coding/.kube/iad-ci.kubeconfig"
-        self.namespace = "argo-workflows"
-        self.workflow_template = "whisper-stt-build"
+        self.kubectl_server = "http://traefik-ardenone-cluster:8001"
+        self.namespace = "ci"
+        self.workflow_name_prefix = "cb-whisper-stt-"
 
         # Data storage
         self.raw_data = []
@@ -113,7 +113,7 @@ class WhisperSTTLatencyQuery:
         Raises:
             subprocess.CalledProcessError: If kubectl command fails
         """
-        logger.info(f"Querying Argo Workflows for {self.workflow_template}")
+        logger.info(f"Querying Argo Workflows for {self.workflow_name_prefix}*")
         logger.info(f"Time range: {self.start_date.isoformat()} to {self.end_date.isoformat()}")
 
         # Build kubectl command to query workflows
@@ -121,7 +121,7 @@ class WhisperSTTLatencyQuery:
         # Kubernetes field selectors don't support inequality operators on timestamps
         cmd = [
             "kubectl",
-            f"--kubeconfig={self.kubeconfig}",
+            f"--server={self.kubectl_server}",
             "get",
             "workflows",
             "-n", self.namespace,
@@ -182,13 +182,7 @@ class WhisperSTTLatencyQuery:
                 workflow_name = workflow.get("metadata", {}).get("name", "unknown")
                 creation_timestamp = workflow.get("metadata", {}).get("creationTimestamp")
 
-                # Check if workflow matches our template
-                workflow_ref = None
-                if "spec" in workflow and "workflowTemplateRef" in workflow["spec"]:
-                    workflow_ref = workflow["spec"]["workflowTemplateRef"].get("name")
-
-                # Filter by workflow template
-                if workflow_ref != self.workflow_template:
+                if not workflow_name.startswith(self.workflow_name_prefix):
                     continue
 
                 # Extract timing data
@@ -300,7 +294,7 @@ class WhisperSTTLatencyQuery:
                 "days_back": self.days_back,
                 "start_date": self.start_date.isoformat(),
                 "end_date": self.end_date.isoformat(),
-                "workflow_template": self.workflow_template,
+                "workflow_name_prefix": self.workflow_name_prefix,
                 "namespace": self.namespace
             },
             "raw_data": latency_data,

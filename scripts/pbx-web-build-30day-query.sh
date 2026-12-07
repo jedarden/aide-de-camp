@@ -1,12 +1,12 @@
 #!/bin/bash
-# pbx-web-build 30-day workflow query
+# pbx-web CI-lane 30-day workflow query
 # Filters workflows to last 30 days using jq post-processing
 
 set -e
 
-KUBECONFIG="/home/coding/.kube/iad-ci.kubeconfig"
-NAMESPACE="argo-workflows"
-WORKFLOW_TEMPLATE="pbx-web-build"
+KUBECTL_SERVER="${KUBECTL_SERVER:-http://traefik-ardenone-cluster:8001}"
+NAMESPACE="${NAMESPACE:-ci}"
+NAME_PREFIX="${NAME_PREFIX:-cb-pbx-web-}"
 OUTPUT_FILE="$HOME/scratch/pbx-web-filtered-test.json"
 
 # Calculate 30 days ago in ISO 8601 format (UTC)
@@ -14,7 +14,7 @@ CUTOFF_DATE=$(date -d "30 days ago" -u +%Y-%m-%dT%H:%M:%SZ)
 
 echo "=== pbx-web-build 30-Day Workflow Query ==="
 echo "Cutoff Date: $CUTOFF_DATE (UTC)"
-echo "Workflow Template: $WORKFLOW_TEMPLATE"
+echo "Workflow Name Prefix: $NAME_PREFIX"
 echo "Namespace: $NAMESPACE"
 echo
 
@@ -22,9 +22,9 @@ echo
 # Note: kubectl field selectors do NOT support timestamp filtering for workflows
 # Error: "invalid selector: 'metadata.creationTimestamp'; can't understand 'metadata.creationTimestamp'"
 echo "Fetching workflows..."
-kubectl --kubeconfig="$KUBECONFIG" get workflows -n "$NAMESPACE" -o json | \
+kubectl --server="$KUBECTL_SERVER" get workflows -n "$NAMESPACE" -o json | \
   jq "[.items[] |
-    select(.spec.workflowTemplateRef.name == \"$WORKFLOW_TEMPLATE\") |
+    select(.metadata.name | startswith(\"$NAME_PREFIX\")) |
     select(.metadata.creationTimestamp >= \"$CUTOFF_DATE\")] \
   | sort_by(.metadata.creationTimestamp) | reverse" > "$OUTPUT_FILE"
 
@@ -35,15 +35,15 @@ echo "Total pbx-web-build workflows in last 30 days: $COUNT"
 # Edge case: no workflows
 if [ "$COUNT" -eq 0 ]; then
   echo
-  echo "⚠️  No pbx-web-build workflows found in the last 30 days"
+  echo "⚠️  No ${NAME_PREFIX}* workflows found in the last 30 days"
   echo "This could mean:"
   echo "  - No workflows have been run in the last 30 days"
   echo "  - The workflow template name is incorrect"
   echo "  - Workflows are in a different namespace"
   echo
   echo "Checking available workflow templates..."
-  kubectl --kubeconfig="$KUBECONFIG" get workflows -n "$NAMESPACE" -o json | \
-    jq '[.items[] | .spec.workflowTemplateRef.name] | unique' | \
+  kubectl --server="$KUBECTL_SERVER" get workflows -n "$NAMESPACE" -o json | \
+    jq '[.items[] | .metadata.name] | unique' | \
     head -10
   echo
   echo "Output file contains empty array: $OUTPUT_FILE"

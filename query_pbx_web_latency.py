@@ -2,9 +2,9 @@
 """
 Query pbx-web latency metrics from Argo Workflows for a specified date range.
 
-This script queries Argo Workflows directly from the iad-ci cluster to extract
-pbx-web build latency metrics (p50, p95, p99 response times). It filters workflows
-by workflowTemplateRef matching pbx-web builds and handles missing data gracefully.
+This script queries the ardenone-cluster CI lane to extract pbx-web build latency
+metrics (p50, p95, p99 response times). It filters lane workflows by the
+pbx-web name prefix and handles missing data gracefully.
 
 Output format:
 {
@@ -13,8 +13,8 @@ Output format:
         "start_date": "ISO 8601 start date",
         "end_date": "ISO 8601 end date",
         "days_queried": 30,
-        "workflow_template": "pbx-web-build",
-        "cluster": "iad-ci"
+        "workflow_name_prefix": "cb-pbx-web-",
+        "cluster": "ardenone-cluster"
     },
     "latency_metrics": {
         "p50_seconds": 0.0,
@@ -65,20 +65,20 @@ logger = logging.getLogger(__name__)
 class PBXWebLatencyQuery:
     """Query pbx-web latency metrics from Argo Workflows."""
 
-    def __init__(self, start_date: str, end_date: str, kubeconfig: str):
+    def __init__(self, start_date: str, end_date: str, kubectl_server: str):
         """
         Initialize the query with date range and cluster config.
 
         Args:
             start_date: ISO 8601 start date (e.g., "2026-07-08T00:00:00Z")
             end_date: ISO 8601 end date (e.g., "2026-08-07T23:59:59Z")
-            kubeconfig: Path to kubectl kubeconfig file
+            kubectl_server: Read-only kubectl proxy URL
         """
         self.start_date = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
         self.end_date = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
-        self.kubeconfig = kubeconfig
-        self.workflow_template = "pbx-web-build"
-        self.namespace = "argo-workflows"
+        self.kubectl_server = kubectl_server
+        self.workflow_name_prefix = "cb-pbx-web-"
+        self.namespace = "ci"
 
         # Data storage
         self.raw_data = []
@@ -87,20 +87,20 @@ class PBXWebLatencyQuery:
         self.invalid_workflows = 0
 
         logger.info(f"Query initialized for {start_date} to {end_date}")
-        logger.info(f"Kubeconfig: {kubeconfig}")
+        logger.info(f"Kubectl server: {kubectl_server}")
 
     def query_argo_workflows(self) -> List[Dict[str, Any]]:
         """
-        Query Argo Workflows from iad-ci cluster.
+        Query Argo Workflows from the ardenone-cluster CI lane.
 
         Returns:
             List of workflow dictionaries matching pbx-web-build template
         """
-        logger.info("Querying Argo Workflows from iad-ci cluster...")
+        logger.info("Querying Argo Workflows from ardenone-cluster CI lane...")
 
         cmd = [
             "kubectl",
-            f"--kubeconfig={self.kubeconfig}",
+            f"--server={self.kubectl_server}",
             "get", "workflows", "-n", self.namespace,
             "-o", "json"
         ]
@@ -161,20 +161,15 @@ class PBXWebLatencyQuery:
         Returns:
             List of pbx-web workflows within date range
         """
-        logger.info("Filtering for pbx-web-build workflows within date range...")
+        logger.info("Filtering for cb-pbx-web-* workflows within date range...")
 
         pbx_workflows = []
 
         for workflow in workflows:
             try:
-                # Check workflow template reference
-                workflow_ref = None
-                spec = workflow.get('spec', {})
-                if 'workflowTemplateRef' in spec:
-                    workflow_ref = spec['workflowTemplateRef'].get('name')
-
-                # Filter by workflow template
-                if workflow_ref != self.workflow_template:
+                if not workflow.get('metadata', {}).get('name', '').startswith(
+                    self.workflow_name_prefix
+                ):
                     continue
 
                 # Extract creation timestamp
@@ -423,8 +418,8 @@ class PBXWebLatencyQuery:
                 "start_date": self.start_date.isoformat(),
                 "end_date": self.end_date.isoformat(),
                 "days_queried": (self.end_date - self.start_date).days + 1,
-                "workflow_template": self.workflow_template,
-                "cluster": "iad-ci",
+                "workflow_name_prefix": self.workflow_name_prefix,
+                "cluster": "ardenone-cluster",
                 "namespace": self.namespace
             },
             "latency_metrics": latency_metrics,
@@ -510,10 +505,10 @@ def main():
     )
 
     parser.add_argument(
-        "--kubeconfig",
+        "--kubectl-server",
         type=str,
-        default="/home/coding/.kube/iad-ci.kubeconfig",
-        help="Path to kubectl kubeconfig file (default: /home/coding/.kube/iad-ci.kubeconfig)"
+        default="http://traefik-ardenone-cluster:8001",
+        help="Read-only kubectl proxy URL"
     )
 
     parser.add_argument(
@@ -548,7 +543,7 @@ def main():
     query = PBXWebLatencyQuery(
         start_date=start_date,
         end_date=end_date,
-        kubeconfig=args.kubeconfig
+        kubectl_server=args.kubectl_server
     )
 
     # Execute query

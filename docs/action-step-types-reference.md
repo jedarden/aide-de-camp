@@ -98,7 +98,7 @@ It runs in `repo_path` with a 10-second timeout. Standard output is JSON Lines: 
 
 ### `ci_status`
 
-`project_slug` is required. The step uses `project_cfg.kubectl_config`, defaulting to `/home/coding/.kube/iad-ci.kubeconfig`, and `project_cfg.ci_timeout`, defaulting to 15 seconds. It queries Argo Workflows in the `argo-workflows` namespace with label `project={project_slug}`, sorted by creation time, and inspects the latest workflow.
+`project_slug` is required. The step uses the credential-free read-only kubectl proxy in `project_cfg.kubectl_server`, defaulting to `http://traefik-ardenone-cluster:8001`, and `project_cfg.ci_timeout`, defaulting to 15 seconds. It queries the ardenone-cluster CI lane in the `ci` namespace with label `ci.ardenone.com/repo=jedarden-{project_slug}`, sorted by creation time, and inspects the latest workflow. A repo that has not yet been ported reports `status: "no_workflows"` with a reason stating that no CI lane runs exist yet.
 
 ```json
 {
@@ -107,7 +107,7 @@ It runs in `repo_path` with a 10-second timeout. Standard output is JSON Lines: 
   "workflow_name": "pbx-web-build-123",
   "created_at": "2026-10-17T12:00:00Z",
   "message": "",
-  "cluster": "iad-ci",
+  "cluster": "ardenone-cluster",
   "project_slug": "pbx-web",
   "image_tag": "v1.2.3",
   "image_digest": null,
