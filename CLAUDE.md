@@ -201,10 +201,10 @@ Key files:
 All LLM calls go through the ZAI proxy at:
 
 ```
-https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages
+https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages
 ```
 
-Set via `ZAI_PROXY_URL` env var; default is the above. The vpn-wildcard-tls cert on the Traefik entrypoint is self-signed from Traefik's perspective — all httpx clients must use `verify=False`.
+Set via `ZAI_PROXY_URL` env var; default is the above (ardenone-cluster; the old apexalgo-iad route died with the 2026-12-08 Spot exit). The Traefik vpn entrypoint presents a certificate from a private CA (`~/.config/zai-proxy/ardenone-cluster-ca.pem` on codinghome) that the system store does not trust — the httpx clients here use `verify=False`. The proxy injects the real key; clients send any placeholder `x-api-key`.
 
 **GLM-4.7 wraps all JSON responses in ` ```json ... ``` ` markdown fences.** Strip them before `json.loads()`:
 

@@ -29,7 +29,7 @@ SHAPE_1_UTTERANCE = {
 RUNS_PER_UTTERANCE = 35  # Run 35 times to ensure at least 30 successful
 SERVER_URL = "http://localhost:8000"
 DB_PATH = "data/session.db"
-ZAI_PROXY_URL = "https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages"
+ZAI_PROXY_URL = "https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages"
 
 
 async def check_zai_proxy_health() -> bool:

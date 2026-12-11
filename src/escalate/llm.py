@@ -61,7 +61,7 @@ except Exception as e:
 # ZAI proxy endpoint — overridable via env var for local dev
 ZAI_PROXY_URL = os.environ.get(
     "ZAI_PROXY_URL",
-    "https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages",
+    "https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages",
 )
 
 # Default model for bead formulation

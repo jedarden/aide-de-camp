@@ -65,7 +65,7 @@ DEMO_UTTERANCES = [
 RUNS_PER_UTTERANCE = 30  # Minimum runs per utterance shape
 SERVER_URL = "http://localhost:8000"
 DB_PATH = "data/session.db"
-ZAI_PROXY_URL = "https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages"
+ZAI_PROXY_URL = "https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages"
 
 
 async def check_zai_proxy_health() -> bool:

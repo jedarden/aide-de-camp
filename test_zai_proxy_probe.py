@@ -14,7 +14,7 @@ import httpx
 
 
 # ZAI proxy endpoint
-ZAI_PROXY_URL = "https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages"
+ZAI_PROXY_URL = "https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages"
 
 
 async def probe_zai_proxy() -> dict:

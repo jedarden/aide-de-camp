@@ -164,7 +164,7 @@ The provisioning guide covers:
 | Variable | Purpose | Default |
 |----------|---------|---------|
 | `OPENAI_API_KEY` | OpenAI key — required for voice/Realtime API | _(none; voice disabled without it)_ |
-| `ZAI_PROXY_URL` | Canonical ZAI proxy endpoint for LLM routing and synthesis | `https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages` |
+| `ZAI_PROXY_URL` | Canonical ZAI proxy endpoint for LLM routing and synthesis | `https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages` |
 | `ADC_SERVER_URL` | Server URL used by the `adc` CLI | `http://localhost:8000` |
 | `ADC_TELEGRAM_BOT_TOKEN` | Direct bot token value — bypasses the runtime delivery below | _(none; Telegram disabled without a token)_ |
 | `TELEGRAM_BOT_TOKEN_FILE` | Mode-600 file the server reads the bot token from at startup, delivered by the unit's `ExecStartPre` (`deploy/fetch_runtime_secrets.sh`) from OpenBao path `secret/ardenone-cluster/aide-de-camp/telegram_bot_token` | _(none; set in the systemd unit)_ |

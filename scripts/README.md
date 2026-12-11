@@ -151,7 +151,7 @@ CREATE TABLE dispatch_timings (
 All LLM calls go through the ZAI proxy:
 
 ```
-https://zai-proxy-mcp-apexalgo-iad-ts.ardenone.com:8444/v1/messages
+https://traefik-ardenone-cluster.tail1b1987.ts.net:8444/v1/messages
 ```
 
 Configurable via `ZAI_PROXY_URL` environment variable.
